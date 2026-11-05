@@ -21,10 +21,18 @@ final class LogManager: ObservableObject {
     }
 
     /// 앱 시작 시 이전에 선택했던 폴더를 다시 연결한다.
-    /// 저장된 폴더가 없거나 삭제된 경우에는 새 경로를 선택할 때까지 기록을 메모리에 보관한다.
+    /// 프로젝트 이동 등으로 저장된 폴더가 사라졌다면 잘못된 경로를 지우고 새 경로 선택을 기다린다.
     func initializeSavedFolder() throws {
         guard !folderPath.isEmpty else { return }
-        try prepare(folderURL: URL(fileURLWithPath: folderPath, isDirectory: true))
+        let savedFolderURL = URL(fileURLWithPath: folderPath, isDirectory: true).standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: savedFolderURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            folderPath = ""
+            fileURL = nil
+            UserDefaults.standard.removeObject(forKey: Self.folderPathKey)
+            return
+        }
+        try prepare(folderURL: savedFolderURL)
     }
 
     /// 사용자가 선택한 폴더를 로그 저장 위치로 확정하고 빈 로그 파일도 즉시 준비한다.
