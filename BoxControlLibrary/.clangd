@@ -1,0 +1,9 @@
+CompileFlags:
+  Add:
+    - -xc++
+    - -std=c++11
+    - -isysroot
+    - /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
+    - -mmacosx-version-min=12.3
+    - -ISources/BoxControlLibrary
+    - -ISources/BoxControlLibrary/include

@@ -1,0 +1,4 @@
+module BoxControlLibrary {
+    header "BoxControlLibraryC.h"
+    export *
+}
