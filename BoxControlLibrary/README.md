@@ -76,7 +76,7 @@ int main()
 
 Most APIs return the string `"ok"` when the operation is successful.
 
-Query APIs return `"ok"` and write the requested value to the provided output parameter.
+Existing query APIs return `"ok"` and write the requested value to the provided output parameter. New string queries such as `GetThreePointMeas()` return the validated BOX value directly. Use `BoxControlGetLastErrorCode()` to distinguish a value from an error string.
 
 If an API returns a value other than `"ok"`, use the Error APIs to obtain additional information.
 
@@ -120,10 +120,20 @@ BOX error responses such as `ERR10` are returned as the API result and are also 
 | `RFBoxControl` | `OpenDoor` or `CloseDoor` | `ok` |
 | `GetAxisPosition` | Axis, Position Output Reference | `ok`, Position written to output |
 | `CheckDoorStatus` | Door Status Output Reference | `ok`, `DoorIsOpen`, `DoorIsClose`, or `DoorIsInit` |
-| `LaserCalibration` | `HORN` or `T877` | `ok` after the BOX returns `OK` |
+| `LaserCalibration` | Compatibility model argument (not sent) | `ok` after `LASERCALIBRATION` returns `OK` |
 | `CalResult` | Three Calibration Value Output References | `ok`, three `CAL:RESULT` values written to outputs |
 | `MeasureDistance` | Distance Output Reference, Laser ID | `ok`, Distance written to output |
 | `FinishTest` | None | `ok` |
+| `GetAngle`, `GetAllAxisPosition` | None | U angle or X,Y,Z,U string |
+| `EmergencyStop` | None | `ok` after `STOP` |
+| `MeasThreePoint_HORN`, `MeasThreePoint_T877` | None | `ok` after measurement |
+| `GetThreePointMeas` | None | Three laser distances as `x.xxx,x.xxx,x.xxx` |
+| `SaveMeasZ_T877`, `ReadMeasZ_T877` | None | `ok` or stored Z height |
+| `SaveDefaultDistance` | None | `ok` after `SAVE:DEFAULT:DIS` |
+| `SaveStartPosToConfig`, `GetStartPosToConfig` | None / Point Output Reference | `ok`, position written to output for read |
+| `GetCalOffSet` | None | X,Y,Z,U offset string |
+| `SaveZAixZero`, `ResetZAixZero` | None | `ok` after zero change |
+| `ConfZAxisN90`, `ConfZAxis90`, `ReadZAxisN90`, `ReadZAxis90` | None | `ok` for configuration or Z limit string for read |
 
 ## Axis Values
 
@@ -376,7 +386,7 @@ InitialTest_T877();
 
 ## Calibration APIs
 
-`LaserCalibration()` sends `CAL:HORN` or `CAL:T877` and returns `"ok"` after the BOX returns `OK`.
+`LaserCalibration()` keeps the model argument for customer compatibility, sends `LASERCALIBRATION`, and returns `"ok"` after the BOX returns `OK`.
 
 ```cpp
 std::string result = LaserCalibration(HORN);
@@ -439,8 +449,7 @@ They currently perform no BOX device operation and return `"ok"`.
 | `GetAngle` | Output values initialized to `0` |
 | `SetMachine0Degree` | None |
 | `CheckUniformly` | None |
-| `SaveStartPosToConfig` | None |
-| `GetStartPosToConfig` | X, Y, Z, U initialized to `0` |
+| `CameraCalibration` | None |
 | `QueryMcuIP` | Output String cleared |
 | `SetMcuIP` | None |
 | `SetMotorOn` | None |

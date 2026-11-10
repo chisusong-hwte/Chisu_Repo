@@ -1,15 +1,15 @@
 /*
-수평 cal / position cal 분리 
+수평 cal / position cal 분리
 [position cal]
 position cal의 경우 cal pos point - 1 ~8 개 저장 가능하도록 (_PointName_T877 이게 저장하는 인덱스)
-move, offset 저장 , laser cal , distance로 pass, fail, 중간 걸침 등 확인하기 
+move, offset 저장 , laser cal , distance로 pass, fail, 중간 걸침 등 확인하기
 1. move cal pos
 2. laser calibration 진행
 3. pass / fail 확인 ------> distance로 확인하여 레이저가 안에 들어왔는지 확인하기/ pass 면 ok
 4. fail이면 offset 저장하고 다시 move cal pos 진행
 
 [수평 cal]
-1. 몰러 명령어 나오면 알려주겠지 
+1. 몰러 명령어 나오면 알려주겠지
 2.
 3.
 
@@ -115,13 +115,18 @@ typedef enum _CalModel {
     T877 = 1,
 } CalModel;
 
+/* 고객사 CameraCalibration 시그니처를 유지하기 위한 호환 타입입니다. */
+typedef enum _CalPosition {
+    CalPosition_ALL = 0,
+} CalPosition;
+
 #ifdef __cplusplus
 
 /*
  Customer Public API
 
- - A successful API call returns "ok".
- - Query results are stored in output parameters.
+ - Most successful API calls return "ok"; string query APIs return the measured value.
+ - Existing query results are stored in output parameters.
  - A failed call returns an error string other than "ok"; use the Error APIs for details.
  - Serial command strings and communication internals are not exposed in this customer header.
  */
@@ -153,7 +158,7 @@ EMPTY FUNCTION: Network connection is not supported by this product.
 return : "ok"
 */
 BOXCONTROL_API std::string ConnectMcuWithIP(std::string strIP, unsigned int iPort,
-    unsigned int iConnectTout, unsigned int iSendTout, unsigned int iRecvTout);
+    unsigned int iConnectTout = 200, unsigned int iSendTout = 50, unsigned int iRecvTout = 100);
 
 /**************************************************/
 /*
@@ -230,7 +235,7 @@ parameter : timeout
 return : "ok" -> pass, others -> fail
 note : Sends MOVE:RST.
 */
-BOXCONTROL_API std::string FixtureReset(int timeout);
+BOXCONTROL_API std::string FixtureReset(int timeout = 30);
 
 /**************************************************/
 /*
@@ -246,11 +251,18 @@ BOXCONTROL_API std::string RFBoxControl(BoxRFBoxControl action);
 /*
 Index : 13
 Function: GetAngle
-EMPTY FUNCTION: Dedicated angle query is not supported by this product.
-Initializes xDegree and yDegree to 0.
+EMPTY FUNCTION: Retains the customer signature and initializes both outputs to 0.
 return : "ok"
 */
 BOXCONTROL_API std::string GetAngle(double &xDegree, double &yDegree);
+
+/**************************************************/
+/*
+Function: GetAngle
+parameter : none
+return : U-axis angle returned by READ:ANGLE, or an error string
+*/
+BOXCONTROL_API std::string GetAngle(void);
 
 /**************************************************/
 /*
@@ -263,11 +275,18 @@ BOXCONTROL_API std::string SetMachine0Degree(bool relative0 = true);
 
 /**************************************************/
 /*
+Function: CameraCalibration
+EMPTY FUNCTION: Retains the customer signature and returns "ok".
+*/
+BOXCONTROL_API std::string CameraCalibration(CalPosition position = CalPosition_ALL, int timeout = 50);
+
+/**************************************************/
+/*
 Index : 15
 Function: LaserCalibration
 parameter : iCalModel
 return : "ok" -> pass, others -> fail
-note : Sends CAL:HORN or CAL:T877 according to iCalModel and waits for the BOX OK response.
+note : iCalModel is retained for compatibility; sends LASERCALIBRATION.
 */
 BOXCONTROL_API std::string LaserCalibration(CalModel iCalModel);
 
@@ -289,6 +308,22 @@ parameter : axis, position [output]
 return : "ok" -> pass, others -> fail
 */
 BOXCONTROL_API std::string GetAxisPosition(BoxAxis axis, double &position);
+
+/**************************************************/
+/*
+Function: GetAllAxisPosition
+parameter : none
+return : X,Y,Z,U values from READ:POS:ALL, or an error string
+*/
+BOXCONTROL_API std::string GetAllAxisPosition(void);
+
+/**************************************************/
+/*
+Function: EmergencyStop
+parameter : none
+return : "ok" -> pass, others -> fail
+*/
+BOXCONTROL_API std::string EmergencyStop(void);
 
 /**************************************************/
 /*
@@ -387,17 +422,14 @@ BOXCONTROL_API std::string CheckUniformly(double error);
 /*
 Index : 22
 Function: SaveStartPosToConfig
-EMPTY FUNCTION: Calibration start-position storage is not supported by this product.
-return : "ok"
+Sends SAVE:CAL:POS and returns "ok" on success.
 */
 BOXCONTROL_API std::string SaveStartPosToConfig(void);
 
 /**************************************************/
 /*
 Function: GetStartPosToConfig
-EMPTY FUNCTION: Calibration start-position query is not supported by this product.
-Initializes point to 0.
-return : "ok"
+Reads READ:CAL:POS into point and returns "ok" on success.
 */
 BOXCONTROL_API std::string GetStartPosToConfig(stCoordinatePoint &point);
 
@@ -605,6 +637,68 @@ return : "ok" -> pass, others -> fail
 note : Sends READ:LASOR with no command argument. laserID is retained for customer API compatibility.
 */
 BOXCONTROL_API std::string MeasureDistance(double &distance, int iLaserID = 0);
+
+/**************************************************/
+/*
+Function: SaveDefaultDistance
+parameter : none
+return : "ok" after SAVE:DEFAULT:DIS, others -> fail
+*/
+BOXCONTROL_API std::string SaveDefaultDistance(void);
+
+/**************************************************/
+/*
+Function: MeasThreePoint_HORN / MeasThreePoint_T877
+parameter : none
+return : "ok" after MEASURE:HORN or MEASURE:T877, others -> fail
+*/
+BOXCONTROL_API std::string MeasThreePoint_HORN(void);
+BOXCONTROL_API std::string MeasThreePoint_T877(void);
+
+/**************************************************/
+/*
+Function: GetThreePointMeas
+parameter : none
+return : three laser distances in x.xxx,x.xxx,x.xxx form, or an error string
+*/
+BOXCONTROL_API std::string GetThreePointMeas(void);
+
+/**************************************************/
+/*
+Function: SaveMeasZ_T877 / ReadMeasZ_T877
+parameter : none
+return : "ok" for saving; stored Z height string for reading, or an error string
+*/
+BOXCONTROL_API std::string SaveMeasZ_T877(void);
+BOXCONTROL_API std::string ReadMeasZ_T877(void);
+
+/**************************************************/
+/*
+Function: GetCalOffSet
+parameter : none
+return : X,Y,Z,U offsets from READ:OFFSET, or an error string
+*/
+BOXCONTROL_API std::string GetCalOffSet(void);
+
+/**************************************************/
+/*
+Function: SaveZAixZero / ResetZAixZero
+parameter : none
+return : "ok" on success; changing motor zero also affects stored positions and limits
+*/
+BOXCONTROL_API std::string SaveZAixZero(void);
+BOXCONTROL_API std::string ResetZAixZero(void);
+
+/**************************************************/
+/*
+Function: ConfZAxisN90 / ReadZAxisN90 / ConfZAxis90 / ReadZAxis90
+parameter : none
+return : "ok" for configuration; stored Z limit string for reading, or an error string
+*/
+BOXCONTROL_API std::string ConfZAxisN90(void);
+BOXCONTROL_API std::string ReadZAxisN90(void);
+BOXCONTROL_API std::string ConfZAxis90(void);
+BOXCONTROL_API std::string ReadZAxis90(void);
 
 /**************************************************/
 /* Error management helpers for the internally stored customer connection. */

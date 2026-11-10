@@ -115,7 +115,9 @@ BCL_API const char *BCL_GoHome(BCLHandle handle, int timeout);
 BCL_API const char *BCL_FixtureReset(BCLHandle handle, int timeout);
 BCL_API const char *BCL_RFBoxControl(BCLHandle handle, BCLRFBoxControl action);
 BCL_API const char *BCL_GetAngle(BCLHandle handle, double xDegree, double *yDegree);
+BCL_API const char *BCL_GetUAngle(BCLHandle handle);
 BCL_API const char *BCL_SetMachine0Degree(BCLHandle handle, int relative0);
+BCL_API const char *BCL_CameraCalibration(BCLHandle handle, int position, int timeout);
 
 /* Sends CAL:HORN or CAL:T877 and returns "ok" after the BOX returns OK. */
 BCL_API const char *BCL_LaserCalibration(BCLHandle handle, BCLCalModel calModel);
@@ -125,6 +127,8 @@ BCL_API const char *BCL_CalResult(BCLHandle handle,
     double *calibrationValue1, double *calibrationValue2, double *calibrationValue3);
 
 BCL_API const char *BCL_GetAxisPosition(BCLHandle handle, BCLAxis axis, double *position);
+BCL_API const char *BCL_GetAllAxisPosition(BCLHandle handle);
+BCL_API const char *BCL_EmergencyStop(BCLHandle handle);
 BCL_API const char *BCL_CheckDoorStatus(BCLHandle handle, BCLRFBoxControl *doorStatus);
 BCL_API const char *BCL_InitialTest_SaveHORN(BCLHandle handle);
 BCL_API const char *BCL_InitialTest_ReadHORN(BCLHandle handle, BCLCoordinatePoint *point);
@@ -160,6 +164,19 @@ BCL_API const char *BCL_SetNegativeLimit(BCLHandle handle, BCLAxis axis, double 
 BCL_API const char *BCL_GetNegativeLimit(BCLHandle handle, BCLAxis axis, double *value);
 BCL_API const char *BCL_SetBurnPort(BCLHandle handle, int burn, const char *portName, const char *burnLogName);
 BCL_API const char *BCL_MeasureDistance(BCLHandle handle, double *distance, int laserID);
+BCL_API const char *BCL_SaveDefaultDistance(BCLHandle handle);
+BCL_API const char *BCL_MeasThreePoint_HORN(BCLHandle handle);
+BCL_API const char *BCL_MeasThreePoint_T877(BCLHandle handle);
+BCL_API const char *BCL_GetThreePointMeas(BCLHandle handle);
+BCL_API const char *BCL_SaveMeasZ_T877(BCLHandle handle);
+BCL_API const char *BCL_ReadMeasZ_T877(BCLHandle handle);
+BCL_API const char *BCL_GetCalOffSet(BCLHandle handle);
+BCL_API const char *BCL_SaveZAixZero(BCLHandle handle);
+BCL_API const char *BCL_ResetZAixZero(BCLHandle handle);
+BCL_API const char *BCL_ConfZAxisN90(BCLHandle handle);
+BCL_API const char *BCL_ReadZAxisN90(BCLHandle handle);
+BCL_API const char *BCL_ConfZAxis90(BCLHandle handle);
+BCL_API const char *BCL_ReadZAxis90(BCLHandle handle);
 BCL_API BCLControlErrorCode BCL_GetLastErrorCode(BCLHandle handle);
 BCL_API const char *BCL_GetLastError(BCLHandle handle);
 

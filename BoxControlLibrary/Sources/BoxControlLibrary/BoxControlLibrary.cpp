@@ -144,6 +144,28 @@ bool parseDoubleStrict(const char *text, double *value) {
     return true;
 }
 
+// 콤마로 구분된 측정값 전체를 검증하여 ERR 문자열이나 일부만 유효한 값을 배제합니다.
+bool parseNumberList(const char *text, int expectedCount) {
+    if (text == nullptr || expectedCount <= 0) return false;
+    const char *cursor = text;
+    if (*cursor == '(') ++cursor;
+    for (int i = 0; i < expectedCount; ++i) {
+        char *end = nullptr;
+        errno = 0;
+        std::strtod(cursor, &end);
+        if (errno != 0 || end == cursor) return false;
+        cursor = end;
+        while (std::isspace(static_cast<unsigned char>(*cursor))) ++cursor;
+        if (i + 1 < expectedCount) {
+            if (*cursor != ',') return false;
+            ++cursor;
+        }
+    }
+    if (*cursor == ')') ++cursor;
+    while (std::isspace(static_cast<unsigned char>(*cursor))) ++cursor;
+    return *cursor == '\0';
+}
+
 bool parsePoint(const char *text, stCoordinatePoint *point) {
     if (text == nullptr || point == nullptr) return false;
 
@@ -187,6 +209,20 @@ std::string sendActionCommand(BoxControl *box, const std::string &command) {
     BoxCoreError error;
     return applyCoreResult(box,
         BoxCoreSendRawCommand(box->core, command.c_str(), nullptr, 0, &error), error).response;
+}
+
+std::string readValueCommand(BoxControl *box, const std::string &command, int valueCount) {
+    if (box == nullptr || box->core == nullptr) return invalidHandle(box).response;
+    char response[256] = {0};
+    BoxCoreError error;
+    if (!BoxCoreSendRawCommand(box->core, command.c_str(), response, sizeof(response), &error)) {
+        return applyCoreResult(box, 0, error).response;
+    }
+    if (!parseNumberList(response, valueCount)) {
+        return setLastError(box, BoxControlErrorInvalidResponse, response).response;
+    }
+    clearLastError(box);
+    return response;
 }
 
 std::string moveTestPointCommand(BoxControl *box, int testPoint, bool valid,
@@ -374,19 +410,29 @@ std::string GetAngle(BoxControl *box, double &xDegree, double &yDegree) {
     return emptySuccess(box);
 }
 
+std::string GetAngle(BoxControl *box) {
+    // 새 장비는 U축 각도 하나를 READ:ANGLE로 반환합니다.
+    return readValueCommand(box, SerialCommand::ReadAngle(), 1);
+}
+
 std::string SetMachine0Degree(BoxControl *box, bool relative0) {
     // 고객사 API 호환성을 위한 빈 함수입니다.
     (void)relative0;
     return emptySuccess(box);
 }
 
+std::string CameraCalibration(BoxControl *box, CalPosition position, int timeout) {
+    // 고객사 헤더 호환용 빈 함수입니다.
+    (void)position; (void)timeout;
+    return emptySuccess(box);
+}
+
 std::string LaserCalibration(BoxControl *box, CalModel iCalModel) {
     if (box == nullptr || box->core == nullptr) return invalidHandle(box);
-    std::string command;
-    if (iCalModel == HORN) command = SerialCommand::CalibrateHorn();
-    else if (iCalModel == T877) command = SerialCommand::CalibrateT877();
-    else return setLastError(box, BoxControlErrorUnsupportedCommand, "Unsupported CalModel value.");
+    // 모델 인자는 고객사 API 호환용이며 펌웨어 명령에는 포함되지 않습니다.
+    (void)iCalModel;
     BoxCoreError error;
+    const std::string command = SerialCommand::LaserCalibration();
     return applyCoreResult(box, BoxCoreLaserCalibration(box->core, command.c_str(), &error), error);
 }
 
@@ -411,6 +457,14 @@ std::string GetAxisPosition(BoxControl *box, BoxAxis axis, double &position) {
     if (!parseDoubleStrict(response, &parsed)) return setLastError(box, BoxControlErrorInvalidResponse, response);
     position = parsed;
     return emptySuccess(box);
+}
+
+std::string GetAllAxisPosition(BoxControl *box) {
+    return readValueCommand(box, SerialCommand::ReadAllPositions(), 4);
+}
+
+std::string EmergencyStop(BoxControl *box) {
+    return sendActionCommand(box, SerialCommand::EmergencyStop());
 }
 
 std::string CheckDoorStatus(BoxControl *box, BoxRFBoxControl &doorStatus) {
@@ -495,13 +549,24 @@ std::string CheckUniformly(BoxControl *box, double errorValue) {
 }
 
 std::string SaveStartPosToConfig(BoxControl *box) {
-    // 고객사 API 호환성을 위한 빈 함수이며 BOX 명령을 전송하지 않습니다.
-    return emptySuccess(box);
+    // 캘리브레이션 전 현재 위치를 장비에 저장합니다.
+    return sendActionCommand(box, SerialCommand::SaveCalibrationPosition());
 }
 
 std::string GetStartPosToConfig(BoxControl *box, stCoordinatePoint &point) {
-    // 고객사 API 호환성을 위한 빈 함수이며 BOX 명령을 전송하지 않습니다.
-    point = {0.0, 0.0, 0.0, 0.0};
+    if (box == nullptr || box->core == nullptr) return invalidHandle(box).response;
+    char response[256] = {0};
+    BoxCoreError error;
+    const std::string command = SerialCommand::ReadCalibrationPosition();
+    if (!BoxCoreSendRawCommand(box->core, command.c_str(), response, sizeof(response), &error)) {
+        return applyCoreResult(box, 0, error).response;
+    }
+    stCoordinatePoint parsed = {0.0, 0.0, 0.0, 0.0};
+    // 명령표의 단일 x 응답과 4축 좌표 응답을 모두 허용합니다.
+    if (!parsePoint(response, &parsed) && !parseDoubleStrict(response, &parsed.dXPos)) {
+        return setLastError(box, BoxControlErrorInvalidResponse, response).response;
+    }
+    point = parsed;
     return emptySuccess(box);
 }
 
@@ -649,6 +714,25 @@ std::string MeasureDistance(BoxControl *box, double &distance, int iLaserID) {
     return emptySuccess(box);
 }
 
+std::string SaveDefaultDistance(BoxControl *box) { return sendActionCommand(box, SerialCommand::SaveDefaultDistance()); }
+std::string MeasThreePoint_HORN(BoxControl *box) { return sendActionCommand(box, SerialCommand::MeasureHorn()); }
+std::string MeasThreePoint_T877(BoxControl *box) { return sendActionCommand(box, SerialCommand::MeasureT877()); }
+std::string GetThreePointMeas(BoxControl *box) {
+    // 세 측정점의 거리를 받은 순서 그대로 호출자에게 전달합니다.
+    return readValueCommand(box, SerialCommand::MeasureResult(), 3);
+}
+std::string SaveMeasZ_T877(BoxControl *box) { return sendActionCommand(box, SerialCommand::SaveMeasureZT877()); }
+std::string ReadMeasZ_T877(BoxControl *box) { return readValueCommand(box, SerialCommand::ReadMeasureZT877(), 1); }
+std::string GetCalOffSet(BoxControl *box) { return readValueCommand(box, SerialCommand::ReadOffset(), 4); }
+
+// 영점과 Z축 한계값 변경은 현재 장비 위치를 기준으로 저장하는 ENG 명령입니다.
+std::string SaveZAixZero(BoxControl *box) { return sendActionCommand(box, SerialCommand::SaveZero()); }
+std::string ResetZAixZero(BoxControl *box) { return sendActionCommand(box, SerialCommand::ResetZero()); }
+std::string ConfZAxisN90(BoxControl *box) { return sendActionCommand(box, SerialCommand::ConfigureZN90()); }
+std::string ReadZAxisN90(BoxControl *box) { return readValueCommand(box, SerialCommand::ReadZN90(), 1); }
+std::string ConfZAxis90(BoxControl *box) { return sendActionCommand(box, SerialCommand::ConfigureZ90()); }
+std::string ReadZAxis90(BoxControl *box) { return readValueCommand(box, SerialCommand::ReadZ90(), 1); }
+
 BoxControl *BoxControlCreate(void) {
     BoxControl *box = new BoxControl();
     box->core = BoxCoreCreate();
@@ -694,13 +778,17 @@ std::string GoHome(int timeout) { return GoHome(customerHandle(), timeout); }
 std::string FixtureReset(int timeout) { return FixtureReset(customerHandle(), timeout); }
 std::string RFBoxControl(BoxRFBoxControl action) { return RFBoxControl(customerHandle(), action); }
 std::string GetAngle(double &xDegree, double &yDegree) { return GetAngle(customerHandle(), xDegree, yDegree); }
+std::string GetAngle(void) { return GetAngle(customerHandle()); }
 std::string SetMachine0Degree(bool relative0) { return SetMachine0Degree(customerHandle(), relative0); }
+std::string CameraCalibration(CalPosition position, int timeout) { return CameraCalibration(customerHandle(), position, timeout); }
 std::string LaserCalibration(CalModel iCalModel) { return LaserCalibration(customerHandle(), iCalModel); }
 std::string CalResult(
     double &calibrationValue1, double &calibrationValue2, double &calibrationValue3) {
     return CalResult(customerHandle(), calibrationValue1, calibrationValue2, calibrationValue3);
 }
 std::string GetAxisPosition(BoxAxis axis, double &position) { return GetAxisPosition(customerHandle(), axis, position); }
+std::string GetAllAxisPosition(void) { return GetAllAxisPosition(customerHandle()); }
+std::string EmergencyStop(void) { return EmergencyStop(customerHandle()); }
 std::string CheckDoorStatus(BoxRFBoxControl &doorStatus) { return CheckDoorStatus(customerHandle(), doorStatus); }
 std::string InitialTest_SaveHORN(void) { return InitialTest_SaveHORN(customerHandle()); }
 std::string InitialTest_ReadHORN(stCoordinatePoint &point) { return InitialTest_ReadHORN(customerHandle(), point); }
@@ -736,6 +824,19 @@ std::string SetNegativeLimit(BoxAxis axis, double value) { return SetNegativeLim
 std::string GetNegativeLimit(BoxAxis axis, double &value) { return GetNegativeLimit(customerHandle(), axis, value); }
 std::string SetBurnPort(bool burn, std::string &portName, std::string burnLogName) { return SetBurnPort(customerHandle(), burn, portName, burnLogName); }
 std::string MeasureDistance(double &distance, int iLaserID) { return MeasureDistance(customerHandle(), distance, iLaserID); }
+std::string SaveDefaultDistance(void) { return SaveDefaultDistance(customerHandle()); }
+std::string MeasThreePoint_HORN(void) { return MeasThreePoint_HORN(customerHandle()); }
+std::string MeasThreePoint_T877(void) { return MeasThreePoint_T877(customerHandle()); }
+std::string GetThreePointMeas(void) { return GetThreePointMeas(customerHandle()); }
+std::string SaveMeasZ_T877(void) { return SaveMeasZ_T877(customerHandle()); }
+std::string ReadMeasZ_T877(void) { return ReadMeasZ_T877(customerHandle()); }
+std::string GetCalOffSet(void) { return GetCalOffSet(customerHandle()); }
+std::string SaveZAixZero(void) { return SaveZAixZero(customerHandle()); }
+std::string ResetZAixZero(void) { return ResetZAixZero(customerHandle()); }
+std::string ConfZAxisN90(void) { return ConfZAxisN90(customerHandle()); }
+std::string ReadZAxisN90(void) { return ReadZAxisN90(customerHandle()); }
+std::string ConfZAxis90(void) { return ConfZAxis90(customerHandle()); }
+std::string ReadZAxis90(void) { return ReadZAxis90(customerHandle()); }
 BoxControlErrorCode BoxControlGetLastErrorCode(void) { return BoxControlGetLastErrorCode(customerHandle()); }
 const char *BoxControlGetLastError(void) { return BoxControlGetLastError(customerHandle()); }
 
@@ -781,7 +882,11 @@ const char *BCL_GetAngle(BCLHandle h, double x, double *y) {
     if (y != nullptr && result == "ok") *y = yValue;
     return bridgeResponse(result);
 }
+const char *BCL_GetUAngle(BCLHandle h) { return bridgeResponse(GetAngle(bridgeBox(h))); }
 const char *BCL_SetMachine0Degree(BCLHandle h, int relative) { return bridgeResponse(SetMachine0Degree(bridgeBox(h), relative != 0)); }
+const char *BCL_CameraCalibration(BCLHandle h, int position, int timeout) {
+    return bridgeResponse(CameraCalibration(bridgeBox(h), static_cast<CalPosition>(position), timeout));
+}
 const char *BCL_LaserCalibration(BCLHandle h, BCLCalModel model) {
     return bridgeResponse(LaserCalibration(bridgeBox(h), static_cast<CalModel>(model)));
 }
@@ -798,6 +903,8 @@ const char *BCL_GetAxisPosition(BCLHandle h, BCLAxis a, double *p) {
     if (p == nullptr) return bridgeResponse(setLastError(bridgeBox(h), BoxControlErrorOperationFailed, "The position output pointer is null.").response);
     return bridgeResponse(GetAxisPosition(bridgeBox(h), static_cast<BoxAxis>(a), *p));
 }
+const char *BCL_GetAllAxisPosition(BCLHandle h) { return bridgeResponse(GetAllAxisPosition(bridgeBox(h))); }
+const char *BCL_EmergencyStop(BCLHandle h) { return bridgeResponse(EmergencyStop(bridgeBox(h))); }
 const char *BCL_CheckDoorStatus(BCLHandle h, BCLRFBoxControl *out) {
     if (out == nullptr) return bridgeResponse(setLastError(bridgeBox(h), BoxControlErrorOperationFailed, "The doorStatus output pointer is null.").response);
     BoxRFBoxControl value = DoorIsOpen;
@@ -917,6 +1024,20 @@ const char *BCL_MeasureDistance(BCLHandle h, double *d, int laserID) {
     if (d == nullptr) return bridgeResponse(setLastError(bridgeBox(h), BoxControlErrorOperationFailed, "The distance output pointer is null.").response);
     return bridgeResponse(MeasureDistance(bridgeBox(h), *d, laserID));
 }
+// 문자열 조회 API는 C 호출자에게도 검증된 BOX 값을 그대로 전달합니다.
+const char *BCL_SaveDefaultDistance(BCLHandle h) { return bridgeResponse(SaveDefaultDistance(bridgeBox(h))); }
+const char *BCL_MeasThreePoint_HORN(BCLHandle h) { return bridgeResponse(MeasThreePoint_HORN(bridgeBox(h))); }
+const char *BCL_MeasThreePoint_T877(BCLHandle h) { return bridgeResponse(MeasThreePoint_T877(bridgeBox(h))); }
+const char *BCL_GetThreePointMeas(BCLHandle h) { return bridgeResponse(GetThreePointMeas(bridgeBox(h))); }
+const char *BCL_SaveMeasZ_T877(BCLHandle h) { return bridgeResponse(SaveMeasZ_T877(bridgeBox(h))); }
+const char *BCL_ReadMeasZ_T877(BCLHandle h) { return bridgeResponse(ReadMeasZ_T877(bridgeBox(h))); }
+const char *BCL_GetCalOffSet(BCLHandle h) { return bridgeResponse(GetCalOffSet(bridgeBox(h))); }
+const char *BCL_SaveZAixZero(BCLHandle h) { return bridgeResponse(SaveZAixZero(bridgeBox(h))); }
+const char *BCL_ResetZAixZero(BCLHandle h) { return bridgeResponse(ResetZAixZero(bridgeBox(h))); }
+const char *BCL_ConfZAxisN90(BCLHandle h) { return bridgeResponse(ConfZAxisN90(bridgeBox(h))); }
+const char *BCL_ReadZAxisN90(BCLHandle h) { return bridgeResponse(ReadZAxisN90(bridgeBox(h))); }
+const char *BCL_ConfZAxis90(BCLHandle h) { return bridgeResponse(ConfZAxis90(bridgeBox(h))); }
+const char *BCL_ReadZAxis90(BCLHandle h) { return bridgeResponse(ReadZAxis90(bridgeBox(h))); }
 BCLControlErrorCode BCL_GetLastErrorCode(BCLHandle h) { return static_cast<BCLControlErrorCode>(BoxControlGetLastErrorCode(bridgeBox(h))); }
 const char *BCL_GetLastError(BCLHandle h) { return BoxControlGetLastError(bridgeBox(h)); }
 

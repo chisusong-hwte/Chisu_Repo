@@ -55,6 +55,23 @@ public:
     static std::string CalibrateT877();
     static std::string CalibrationResult();
     static std::string ReadLaser();
+    static std::string ReadAngle();
+    static std::string EmergencyStop();
+    static std::string MeasureHorn();
+    static std::string MeasureT877();
+    static std::string MeasureResult();
+    static std::string SaveMeasureZT877();
+    static std::string ReadMeasureZT877();
+    static std::string SaveDefaultDistance();
+    static std::string ReadCalibrationPosition();
+    static std::string LaserCalibration();
+    static std::string ReadOffset();
+    static std::string SaveZero();
+    static std::string ResetZero();
+    static std::string ConfigureZN90();
+    static std::string ReadZN90();
+    static std::string ConfigureZ90();
+    static std::string ReadZ90();
 
 private:
     static bool IsMotorNumberValid(int motor);

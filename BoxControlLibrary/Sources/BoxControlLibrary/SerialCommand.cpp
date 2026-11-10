@@ -105,12 +105,13 @@ std::string SerialCommand::ReadAllPositions() {
     return "READ:POS:ALL";
 }
 
-std::string SerialCommand::SaveInitHorn() { return "SAVE:INIT:HORN"; }
-std::string SerialCommand::ReadInitHorn() { return "READ:INIT:HORN"; }
-std::string SerialCommand::MoveInitHorn() { return "MOVE:INIT:HORN"; }
-std::string SerialCommand::SaveInitT877() { return "SAVE:INIT:T877"; }
-std::string SerialCommand::ReadInitT877() { return "READ:INIT:T877"; }
-std::string SerialCommand::MoveInitT877() { return "MOVE:INIT:T877"; }
+// 최신 BOX 명령표는 모델 이름을 INIT 앞에 둡니다.
+std::string SerialCommand::SaveInitHorn() { return "SAVE:HORN:INIT"; }
+std::string SerialCommand::ReadInitHorn() { return "READ:HORN:INIT"; }
+std::string SerialCommand::MoveInitHorn() { return "MOVE:HORN:INIT"; }
+std::string SerialCommand::SaveInitT877() { return "SAVE:T877:INIT"; }
+std::string SerialCommand::ReadInitT877() { return "READ:T877:INIT"; }
+std::string SerialCommand::MoveInitT877() { return "MOVE:T877:INIT"; }
 
 std::string SerialCommand::MoveTestT877(int testPosition) {
     if (!IsT877TestPositionValid(testPosition)) return "";
@@ -159,6 +160,25 @@ std::string SerialCommand::CalibrationResult() { return "CAL:RESULT"; }
 std::string SerialCommand::ReadLaser() {
     return "READ:LASOR";
 }
+
+// 장비 명령표에 없는 인자는 공개 API에서만 호환용으로 보존합니다.
+std::string SerialCommand::ReadAngle() { return "READ:ANGLE"; }
+std::string SerialCommand::EmergencyStop() { return "STOP"; }
+std::string SerialCommand::MeasureHorn() { return "MEASURE:HORN"; }
+std::string SerialCommand::MeasureT877() { return "MEASURE:T877"; }
+std::string SerialCommand::MeasureResult() { return "MEASURE:RESULT"; }
+std::string SerialCommand::SaveMeasureZT877() { return "SAVE:T877:MEASURE"; }
+std::string SerialCommand::ReadMeasureZT877() { return "READ:T877:MEAASURE"; }
+std::string SerialCommand::SaveDefaultDistance() { return "SAVE:DEFAULT:DIS"; }
+std::string SerialCommand::ReadCalibrationPosition() { return "READ:CAL:POS"; }
+std::string SerialCommand::LaserCalibration() { return "LASERCALIBRATION"; }
+std::string SerialCommand::ReadOffset() { return "READ:OFFSET"; }
+std::string SerialCommand::SaveZero() { return "SAVE:ZERO"; }
+std::string SerialCommand::ResetZero() { return "ZERO:RESET"; }
+std::string SerialCommand::ConfigureZN90() { return "CONF:Z:N90"; }
+std::string SerialCommand::ReadZN90() { return "READ:Z:N90"; }
+std::string SerialCommand::ConfigureZ90() { return "CONF:Z:90"; }
+std::string SerialCommand::ReadZ90() { return "READ:Z:90"; }
 
 bool SerialCommand::IsMotorNumberValid(int motor) {
     return motor >= 1 && motor <= 4;
